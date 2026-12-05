@@ -251,6 +251,16 @@
       '法甲': { N: 18, coef: 0.90, R: 38, cap: 1.2 },
       '英冠': { N: 24, coef: 0.75, R: 46, cap: 1.2 },
       '葡超': { N: 18, coef: 0.90, R: 34, cap: 1.2 },
+      /* ---- 以下 7 个是后加的（球员库里有，但以前默认表里没有）----
+         coef 先给"保守值"，你在「调参中心 → 映射表 → 联赛参数表」里改成自己的判断 */
+      '荷甲': { N: 18, coef: 0.95, R: 34, cap: 1.2 },
+      '沙特联': { N: 18, coef: 0.85, R: 34, cap: 1.2 },
+      '美职联': { N: 30, coef: 0.85, R: 34, cap: 1.2 },
+      '挪超': { N: 16, coef: 0.80, R: 30, cap: 1.2 },
+      '日职联': { N: 20, coef: 0.90, R: 38, cap: 1.2 },
+      '韩K1联': { N: 12, coef: 0.80, R: 38, cap: 1.2 },
+      '芬超': { N: 12, coef: 0.75, R: 27, cap: 1.2 },
+      '澳超': { N: 12, coef: 0.80, R: 26, cap: 1.2 },
     },
     /** 排名区间对阵衰减：主队区间 × 客队区间 → 系数 */
     decay: [
@@ -279,9 +289,11 @@
     // 加减库：停赛
     suspend: { '无停赛': 0, '首发主力红牌停赛': -0.1, '轮换球员红牌停赛': -0.05 },
     // 加减库：赛程疲劳
+    //   ★ v15.14：删掉「连续3个客场」和「下场有欧战，本场可能轮换」
+    //   ★ 「连续2个客场」的口径改成：上一场是客场 且 间隔正好 4 天（见 vz-api.js fatigueCalc）
     fatigue: {
       '间隔4-5天': 0, '一周双赛(≤3天)': -0.125, '休息充足(≥6天)': 0.05,
-      '连续2个客场': -0.1, '连续3个客场': -0.15, '下场有欧战，本场可能轮换': -0.15,
+      '连续2个客场': -0.1,
     },
     // 加减库：连赢连负
     streak: { '其他情况': 0, '连续3场胜利': 0.1, '连续3场失利': -0.1 },
@@ -2489,6 +2501,26 @@
       if (raw) {
         const o = JSON.parse(raw);
         for (const k of Object.keys(DEFAULT_LIB)) if (o[k]) store.LIB[k] = o[k];
+      /* ★ 迁移：老存档里缺的联赛（比如手机第一次只认六大联赛），用默认表补齐。
+         只补"缺的"，不覆盖你已经调过的值。 */
+      /* ★ 清理已废弃的加减库标签（删掉的规则不该继续出现在下拉里） */
+      try {
+        const OBSOLETE = {
+          fatigue: ['连续3个客场', '下场有欧战，本场可能轮换'],
+        };
+        Object.keys(OBSOLETE).forEach(function (grp) {
+          if (!store.LIB[grp]) return;
+          OBSOLETE[grp].forEach(function (k) { if (k in store.LIB[grp]) delete store.LIB[grp][k]; });
+        });
+      } catch (e0) { }
+      try {
+        store.LIB.leagues = store.LIB.leagues || {};
+        let added = 0;
+        Object.keys(DEFAULT_LIB.leagues || {}).forEach(function (lg) {
+          if (!store.LIB.leagues[lg]) { store.LIB.leagues[lg] = JSON.parse(JSON.stringify(DEFAULT_LIB.leagues[lg])); added++; }
+        });
+        if (added) { try { localStorage.setItem(LS_LIB, JSON.stringify(store.LIB)); } catch (e2) { } }
+      } catch (e3) { }
       }
     } catch (e) { }
   }
@@ -2803,7 +2835,7 @@
   /**
    * 整行逗号文本 → 输入对象（`inputToComma` 的逆运算）。
    * 全角/半角逗号、制表符都能当分隔符。
-   * 难点：有些下拉选项文本本身含逗号（如「下场有欧战，本场可能轮换」），
+   * 难点：有些下拉选项文本本身含逗号（如「一周双赛(≤3天)」这类），
    * 直接切会多切一格 —— 这里拿参数库里的已知选项把它们合并回去。
    */
   function splitCommaLine(text, delim) {

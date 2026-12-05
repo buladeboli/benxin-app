@@ -354,6 +354,78 @@ body.gate #app,body.gate #toast{display:none!important}
   .page-h h1{font-size:16px}
   #main{padding-left:10px;padding-right:10px}
 }
+
+/* ============================================================================
+ * 电脑端（≥768px）浅色主题 —— 白底 + 深字
+ *   只改颜色变量与少量硬编码色，不动任何布局；手机端仍是原来的深色。
+ * ========================================================================== */
+@media (min-width:768px){
+  :root{
+    --bg:#f5f7fb; --bg-2:#ffffff; --panel:#ffffff; --panel-2:#f4f7fb;
+    --line:#e3e9f1; --line-2:#cdd7e3;
+    --txt:#16202c; --txt-2:#465468; --txt-3:#77869a;
+    --acc:#2f7fd6; --acc-2:#1f66b8; --acc-soft:rgba(47,127,214,.10);
+    --ok:#1a7f37; --warn:#9a6700; --bad:#cf222e; --purple:#8250df;
+  }
+  html,body{background:var(--bg);color:var(--txt)}
+  ::-webkit-scrollbar-thumb{background:#c6cfdb;border-color:var(--bg)}
+  ::-webkit-scrollbar-thumb:hover{background:#b0bccb}
+  .nav a.on{color:#14538f}
+  input.dirty{border-color:var(--warn);background:#fff9e8}
+  button:hover{background:#eef3f9;border-color:#c2cdda}
+  button.danger{border-color:#e3b4b1;color:#b3261e}
+  .chip.on{color:#14538f}
+  tbody tr:hover{background:#f3f6fa}
+  .pill.ok{background:rgba(26,127,55,.10);color:#1a7f37;border-color:rgba(26,127,55,.28)}
+  .pill.bad{background:rgba(207,34,46,.10);color:#b3261e;border-color:rgba(207,34,46,.28)}
+  .pill.warn{background:rgba(154,103,0,.10);color:#7a5200;border-color:rgba(154,103,0,.30)}
+  .pill.info{color:#14538f;border-color:rgba(47,127,214,.30)}
+  .pill.mute{background:#eef1f6;color:var(--txt-3)}
+  .pill.purple{background:rgba(130,80,223,.10);color:#6740b5;border-color:rgba(130,80,223,.28)}
+  .note.warn{color:#7a5200}
+  .note.bad{color:#a3241e}
+  .note.ok{color:#14682f}
+  #toast div{background:#ffffff;box-shadow:0 6px 20px rgba(15,30,50,.12)}
+  body.gate{background:radial-gradient(1200px 600px at 50% -10%,#eaf1fa 0%,var(--bg) 60%)}
+  #gateOverlay{background:radial-gradient(1200px 600px at 50% -10%,#e8eff8 0%,var(--bg) 62%)}
+  #gateCard{box-shadow:0 18px 50px rgba(20,45,80,.16)}
+  #gateCard .glogo{background:#eaf1fa}
+  #gateInput{background:#fff}
+}
+
+/* ============ 手机端「回到顶部」按钮 ============ */
+#toTop{
+  position:fixed;right:14px;bottom:18px;z-index:60;
+  width:44px;height:44px;border-radius:50%;
+  display:none;align-items:center;justify-content:center;
+  font-size:18px;line-height:1;padding:0;
+  background:var(--panel);color:var(--txt);
+  border:1px solid var(--line-2);
+  box-shadow:0 6px 20px rgba(0,0,0,.18);
+  opacity:.92;
+}
+#toTop.on{display:flex}
+#toTop:active{transform:scale(.94)}
+@media (min-width:768px){ #toTop{ display:none !important } }
+
+
+/* ============ 投注建议：手机端一行式勾选清单 ============ */
+.bet-list{display:flex;flex-direction:column;gap:6px;max-height:46vh;overflow:auto;padding-right:2px}
+.bet-row{
+  display:flex;align-items:center;gap:9px;
+  padding:9px 11px;border:1px solid var(--line);border-radius:9px;
+  background:var(--panel-2);cursor:pointer;overflow:hidden;
+}
+.bet-row>input[type=checkbox]{
+  flex:0 0 auto;width:17px;height:17px;margin:0;accent-color:var(--acc);
+}
+.bet-row>span{
+  flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-size:13px;color:var(--txt);
+}
+.bet-row.on{background:var(--acc-soft);border-color:var(--acc)}
+.bet-row.on>span{color:var(--acc);font-weight:650}
+
 </style>
 </head>
 <body class="gate">
@@ -375,7 +447,7 @@ body.gate #app,body.gate #toast{display:none!important}
     </div>
   </div>
 </div>
-<script src="js/gate.js?v=20261116e"></script>
+<script src="js/gate.js?v=20261117b"></script>
 
 <div id="app">
   <!-- 手机端顶部栏（桌面端隐藏）：汉堡按钮打开左侧导航抽屉 -->
@@ -399,32 +471,33 @@ body.gate #app,body.gate #toast{display:none!important}
 </div>
 <div id="scrim"></div>
 <div id="toast"></div>
+<button id="toTop" type="button" title="回到顶部" aria-label="回到顶部">↑</button>
 <!-- ===== 内核（顺序不能改：core 必须最先） ===== -->
-<script src="js/core.js?v=20261116e"></script>
-<script src="js/ui.js?v=20261116e"></script>
-<script src="js/xlsread.js?v=20261116e"></script>
-<script src="js/seed.js?v=20261116e"></script>
-<script src="js/seed-players.js?v=20261116e"></script>
-<script src="js/app.js?v=20261116e"></script>
+<script src="js/core.js?v=20261117b"></script>
+<script src="js/ui.js?v=20261117b"></script>
+<script src="js/xlsread.js?v=20261117b"></script>
+<script src="js/seed.js?v=20261117b"></script>
+<script src="js/seed-players.js?v=20261117b"></script>
+<script src="js/app.js?v=20261117b"></script>
 <!-- ===== 工具库（无页面，但必须在用到它的模块之前） ===== -->
-<script src="js/file-store.js?v=20261116e"></script>
-<script src="js/vz-api.js?v=20261116e"></script>
-<script src="js/mod-players.js?v=20261116e"></script>
-<script src="js/mod-io.js?v=20261116e"></script>
+<script src="js/file-store.js?v=20261117b"></script>
+<script src="js/vz-api.js?v=20261117b"></script>
+<script src="js/mod-players.js?v=20261117b"></script>
+<script src="js/mod-io.js?v=20261117b"></script>
 <!-- ===== 页面模块（注册顺序 = 左侧导航顺序） ===== -->
-<script src="js/mod-dash.js?v=20261116e"></script>
-<script src="js/mod-entry.js?v=20261116e"></script>
-<script src="js/mod-batch.js?v=20261116e"></script>
-<script src="js/mod-stats.js?v=20261116e"></script>
-<script src="js/mod-bet.js?v=20261116e"></script>
-<script src="js/mod-params.js?v=20261116e"></script>
-<script src="js/mod-export.js?v=20261116e"></script>
-<script src="js/mod-ai.js?v=20261116e"></script>
+<script src="js/mod-dash.js?v=20261117b"></script>
+<script src="js/mod-entry.js?v=20261117b"></script>
+<script src="js/mod-batch.js?v=20261117b"></script>
+<script src="js/mod-stats.js?v=20261117b"></script>
+<script src="js/mod-bet.js?v=20261117b"></script>
+<script src="js/mod-params.js?v=20261117b"></script>
+<script src="js/mod-export.js?v=20261117b"></script>
+<script src="js/mod-ai.js?v=20261117b"></script>
 <!-- ===== 竞彩选票（依赖 js/jc-calc.js 纯计算库；数据靠本机后端 竞彩计算器\server.py） ===== -->
-<script src="js/jc-calc.js?v=20261116e"></script>
-<script src="js/mod-jc.js?v=20261116e"></script>
-<script src="js/mod-help.js?v=20261116e"></script>
+<script src="js/jc-calc.js?v=20261117b"></script>
+<script src="js/mod-jc.js?v=20261117b"></script>
+<script src="js/mod-help.js?v=20261117b"></script>
 <!-- PWA：注册 Service Worker / 主屏幕安装提示 -->
-<script src="js/pwa.js?v=20261116e"></script>
+<script src="js/pwa.js?v=20261117b"></script>
 </body>
 </html>

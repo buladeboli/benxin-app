@@ -14,6 +14,8 @@
     page: 1, pageSize: 50,        // ★ v15 记录库分页
     vzInput: '',                  // ★ 自动填充：上次输入的链接/ID
     vzReport: null,               // ★ 自动填充：上次的抓取报告（✔/!/✘ 三色）
+    vzWater: null,                // ★ 水位辅助：V站抓到的左右两侧初盘/终盘水位（原始赔率，未减 1）
+    vzWaterSide: '',              // ★ 水位辅助：上次点的是哪一侧
   };
   let vzBusy = false;
 
@@ -566,6 +568,7 @@
       if (state.editSeq === null) return U.toast('先在下拉里选一条', 'warn');
       const rec = C.store.rows.filter(function (r) { return r.seq === state.editSeq; })[0];
       if (rec) { state.form = C.blankInput(); for (const k in rec.inp) state.form[k] = rec.inp[k]; }
+      state.vzWater = null; state.vzWaterSide = '';
       window.App.refresh();
     }, 'ghost'));
     lrow.appendChild(U.btn('刷新下拉（记录有变时点）', function () { window.App.refresh(); }, 'ghost'));
@@ -586,7 +589,11 @@
     c.appendChild(loadBox);
 
     const t1 = U.el('div', { class: 'row' });
-    t1.appendChild(U.btn('清空表单', function () { state.form = C.blankInput(); state.editSeq = null; window.App.refresh(); }, 'ghost'));
+    t1.appendChild(U.btn('清空表单', function () {
+      state.form = C.blankInput(); state.editSeq = null;
+      state.vzWater = null; state.vzWaterSide = '';
+      window.App.refresh();
+    }, 'ghost'));
     t1.appendChild(U.btn('用出厂示例填充（大阪钢巴 vs 神户胜利船）', function () {
       const demo = (window.SEED_ROWS || [])[10];
       if (!demo) return U.toast('示例数据缺失', 'warn');
@@ -636,6 +643,8 @@
       { v: '平手', n: '手动：不设上盘（按走水算）' },
     ], inp.upSideManual, set('upSideManual')), '摸不准时用它定音'));
     left.appendChild(g2);
+    const _wh = vzWaterHelper();
+    if (_wh) left.appendChild(_wh);
     left.appendChild(U.note('平手盘（初盘终盘都是 0 球）时，程序默认按「初盘水位 = 主队一侧、终盘水位 = 客队一侧」比大小来判上盘。' +
       '如果你的记法不是这样，直接在上面「机构让球方」里手动点一下，<b>本场以你点的为准</b>。' +
       '没填水位也不会再瞎猜成「超低水」—— 会直接提示缺数据。', ''));
@@ -1020,6 +1029,64 @@
     return i;
   }
   /* ============================================================
+   * 💧 水位辅助录入（V站抓到的左右两侧初盘/终盘水位 → 点一下就填）
+   *
+   * 为什么需要：V站给的是**欧赔**（1.86），本工具要的是**亚盘水位**（0.86），
+   *   所以这里自动 −1；另外「客队让球」时上盘是右侧，需要点右侧。
+   * 只做辅助，不改引擎：点完写进 openWater / closeWater（参与计算）。
+   * ============================================================ */
+  function w1(v) { return Math.round((Number(v) - 1) * 100) / 100; }
+  function w2(v) { return (v === null || v === undefined || !isFinite(v)) ? null : w1(v); }
+
+  function vzWaterHelper() {
+    const w = state.vzWater;
+    if (!w) return null;
+    const box = U.el('div', {
+      class: 'card', style: { marginTop: '8px', padding: '10px 12px', background: 'var(--panel-2)' }
+    });
+    box.appendChild(U.el('div', {
+      class: 'mini', style: { marginBottom: '6px', lineHeight: '1.7' },
+      html: '💧 <b>水位辅助（V站抓到的，已自动 −1）</b>：' +
+        '<b>哪边让球就点哪边</b> —— 会把那一侧的初盘/终盘水位填进上面两个水位框，并把「机构让球方」定成那一侧。'
+    }));
+
+    const row = U.el('div', { class: 'row', style: { gap: '8px' } });
+    [['主队', w.oL, w.cL, '左侧'], ['客队', w.oR, w.cR, '右侧']].forEach(function (t) {
+      const side = t[0], o = w2(t[1]), c = w2(t[2]), pos = t[3];
+      const on = state.vzWaterSide === side;
+      const b = U.btn(
+        (on ? '✔ ' : '') + pos + '（' + side + '）　初 ' + (o === null ? '—' : o.toFixed(2)) +
+        '　终 ' + (c === null ? '—' : c.toFixed(2)),
+        function () {
+          const f = state.form;
+          if (o !== null) f.openWater = o;
+          if (c !== null) f.closeWater = c;
+          if (o === null && c === null) return U.toast('这一侧没有水位数据', 'warn');
+          f.upSideManual = side;
+          state.vzWaterSide = side;
+          window.App.refresh();
+          U.toast(pos + '＝上盘：初盘 ' + (o === null ? '—' : o) + ' / 终盘 ' + (c === null ? '—' : c) +
+            ' 已填入（让球方＝' + side + '）', 'ok', 4000);
+        },
+        on ? 'pri sm' : 'sm');
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+
+    const cur = (state.form.openWater === '' || state.form.openWater === undefined)
+      ? '（空）' : state.form.openWater;
+    const cur2 = (state.form.closeWater === '' || state.form.closeWater === undefined)
+      ? '（空）' : state.form.closeWater;
+    box.appendChild(U.el('div', {
+      class: 'mini', style: { marginTop: '6px', color: 'var(--txt-3)' },
+      text: '当前水位：初盘 ' + cur + ' / 终盘 ' + cur2 +
+        '　（V站原始赔率：左 初' + w.oL + ' 终' + (w.cL === null ? '—' : w.cL) +
+        '；右 初' + w.oR + ' 终' + (w.cR === null ? '—' : w.cR) + '）'
+    }));
+    return box;
+  }
+
+  /* ============================================================
    * ⚡ 自动填充：从 V站 抓本场数据 → 写进表单
    * ★ 只覆盖「确实抓到了」的字段；抓不到的留空，不动你手填的值
    * ============================================================ */
@@ -1057,6 +1124,17 @@
           res.report.warns.push('联赛「' + leagueVal + '」不在你的联赛库里（现在只有 ' + Object.keys(LIBL).join(' / ') +
             '）→ 没自动选。点下面那个按钮把它加进联赛库，或手动挑一个最接近的');
         }
+      }
+
+      /* ★ 水位辅助：把 V站 抓到的「左/右两侧 × 初/终」四个水位记下来，给用户点选 */
+      const w0 = res.wei || {};
+      if (w0.openWater !== undefined && w0.openWaterAway !== undefined) {
+        state.vzWater = {
+          oL: Number(w0.openWater), oR: Number(w0.openWaterAway),
+          cL: (w0.closeWater !== undefined && w0.closeWater !== null) ? Number(w0.closeWater) : null,
+          cR: (w0.closeWaterAway !== undefined && w0.closeWaterAway !== null) ? Number(w0.closeWaterAway) : null,
+        };
+        state.vzWaterSide = '';
       }
 
       /* 机构让球方：盘口符号 vs 初盘水位，两条都指向同一方才填 */

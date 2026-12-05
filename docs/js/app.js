@@ -42,6 +42,8 @@
     script: function (k, v) { if (v !== undefined) scripts[k] = v; return scripts[k]; },
   };
 
+  let _lastRenderedId = null;
+
   function render(id) {
     const pages = App.pages();
     let page = pages.filter(function (p) { return p.id === id; })[0];
@@ -55,6 +57,9 @@
     if (!page) return;
     U.$$('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.id === page.id); });
     const host = document.getElementById('pages');
+    /* ★ 记住滚动位置：同一个页面重新渲染（比如你在输入框里打字触发 refresh）时不要跳回顶部 */
+    const mainEl = document.getElementById('main');
+    const keepTop = (mainEl && _lastRenderedId === page.id) ? mainEl.scrollTop : 0;
     host.innerHTML = '';
     U.$$('#pages > .page').forEach(function (n) { n.remove(); });
     const wrap = U.el('div', { class: 'page on', id: 'page-' + page.id });
@@ -76,8 +81,49 @@
     /* 手机端：给表格补「表头文字」，宽表转卡片 */
     if (U.autoLabelTables) U.autoLabelTables(wrap);
     host.appendChild(wrap);
-    document.getElementById('main').scrollTop = 0;
+    const m2 = document.getElementById('main');
+    if (m2) {
+      if (_lastRenderedId === page.id && keepTop > 0) {
+        /* 先把高度撑起来再恢复，否则会被夹到 0 */
+        m2.scrollTop = keepTop;
+        requestAnimationFrame(function () {
+          if (Math.abs(m2.scrollTop - keepTop) > 2) m2.scrollTop = keepTop;
+        });
+      } else {
+        m2.scrollTop = 0;
+      }
+    }
+    _lastRenderedId = page.id;
     updateFoot();
+    updateToTop();
+  }
+
+  /* ============================================================
+   * 手机端：回到顶部按钮
+   * ============================================================ */
+  function updateToTop() {
+    const btn = document.getElementById('toTop');
+    const m = document.getElementById('main');
+    if (!btn || !m) return;
+    if (!isMobile()) { btn.classList.remove('on'); return; }
+    btn.classList.toggle('on', m.scrollTop > 320);
+  }
+
+  function setupToTop() {
+    const btn = document.getElementById('toTop');
+    const m = document.getElementById('main');
+    if (!btn || !m) return;
+    btn.addEventListener('click', function () {
+      try { m.scrollTo({ top: 0, behavior: 'smooth' }); }
+      catch (e) { m.scrollTop = 0; }
+      btn.classList.remove('on');
+    });
+    let raf = 0;
+    m.addEventListener('scroll', function () {
+      if (raf) return;
+      raf = requestAnimationFrame(function () { raf = 0; updateToTop(); });
+    }, { passive: true });
+    updateToTop();
   }
 
   /* ============================================================
@@ -221,6 +267,7 @@
     hookFileSync();          // ★ 让每次保存都同步到「手机本地文件夹」
     buildNav();
     setupMobileNav();
+  setupToTop();
     watchTables();
     render(App.current());
 

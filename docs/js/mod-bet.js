@@ -266,7 +266,33 @@
         st: r.actual ? '已开奖 上盘' + r.actual : '未开奖',
       };
     });
-    c.appendChild(U.el('div', { html: U.table(cols, rows), style: { maxHeight: '46vh', overflow: 'auto' } }));
+    if (window.App && window.App.isMobile && window.App.isMobile()) {
+      /* ★ 手机端：一场一行（#序号 联赛 第N轮 主 vs 客 [比分]），点行 = 勾选 */
+      const list = U.el('div', { class: 'bet-list' });
+      shown.forEach(function (rec) {
+        const on = !!S.sel[rec.seq];
+        const one = U.el('label', { class: 'bet-row' + (on ? ' on' : '') });
+        const ck = U.el('input', { type: 'checkbox' });
+        ck.checked = on;
+        ck.addEventListener('change', function () {
+          if (ck.checked) S.sel[rec.seq] = true; else delete S.sel[rec.seq];
+          S.result = null;
+          window.App.refresh();
+        });
+        one.appendChild(ck);
+        const sc = (rec.inp.scoreText ? ' [' + String(rec.inp.scoreText).trim() + ']' : '');
+        const rd = (rec.inp.round === undefined || rec.inp.round === '') ? '?' : rec.inp.round;
+        one.appendChild(U.el('span', {
+          text: '#' + rec.seq + '　' + (rec.inp.league || '') + '　第' + rd + '轮　' +
+            (rec.inp.home || '?') + ' vs ' + (rec.inp.away || '?') + sc
+        }));
+        list.appendChild(one);
+      });
+      if (!shown.length) list.appendChild(U.el('div', { class: 'mini', text: '还没有可勾选的比赛' }));
+      c.appendChild(list);
+    } else {
+      c.appendChild(U.el('div', { html: U.table(cols, rows), style: { maxHeight: '46vh', overflow: 'auto' } }));
+    }
     host.appendChild(c);
 
     /* —— 逻辑选择 —— */

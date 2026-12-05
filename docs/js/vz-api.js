@@ -388,7 +388,7 @@
    *
    * ★ 输出必须是调参中心「加减分库」里存在的标签，否则引擎查表查不到 = 等于没填：
    *     fatigue: 间隔4-5天(0) / 一周双赛(≤3天)(-0.125) / 休息充足(≥6天)(+0.05)
-   *              连续2个客场(-0.1) / 连续3个客场(-0.15) / 下场有欧战，本场可能轮换(-0.15)
+   *              连续2个客场(-0.1)
    *     streak : 其他情况(0) / 连续3场胜利(+0.1) / 连续3场失利(-0.1)
    * ★ 疲劳只有一个字段，多个信号同时成立时取「扣分最重」的那个，并把全部依据写进报告。
    * ============================================================ */
@@ -629,14 +629,16 @@
       notes.push(interval.why);
     }
 
-    var awayRun = 0;
-    for (var i = 0; i < recents.length; i++) {
-      if (recents[i].isHome) break;
-      awayRun++;
+    /* ★ v15.14 新口径（按用户要求）：
+     *   「连续 2 个客场」= 上一场是客场 且 与这一场的间隔正好 4 天（不管是不是同一个联赛）。
+     *   「连续 3 个客场」已删除。
+     */
+    var prev = recents[0] || null;
+    var awayRun = (prev && !prev.isHome) ? 1 : 0;
+    if (prev && !prev.isHome && gap === 4) {
+      away = { label: '连续2个客场', w: -0.1, why: '上一场是客场，间隔 4 天' };
+      notes.push(away.why);
     }
-    if (awayRun >= 3) away = { label: '连续3个客场', w: -0.15, why: '最近 ' + awayRun + ' 场都是客场' };
-    else if (awayRun === 2) away = { label: '连续2个客场', w: -0.1, why: '最近 2 场都是客场' };
-    if (away) notes.push(away.why);
 
     var pick = interval || away;
     /* 间隔落在「4-5 天」这一档（0 分）时，让连续客场决定 */
