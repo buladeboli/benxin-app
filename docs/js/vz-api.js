@@ -352,8 +352,9 @@
       try {
         var md = ts2date(base.match_time);
         /* ★ 疲劳必须用「全部赛事」（亚冠/杯赛也算赛程），否则间隔会算错 */
-        var fh = fatigueCalc(md, (RECENT_ALL.h.length ? RECENT_ALL.h : arr.h));
-        var fa = fatigueCalc(md, (RECENT_ALL.a.length ? RECENT_ALL.a : arr.a));
+        /* 本场主队 = 主场 → isAwayNow=false；本场客队 = 客场 → isAwayNow=true */
+        var fh = fatigueCalc(md, (RECENT_ALL.h.length ? RECENT_ALL.h : arr.h), false);
+        var fa = fatigueCalc(md, (RECENT_ALL.a.length ? RECENT_ALL.a : arr.a), true);
         if (fh.label) patch.hFatigue = fh.label;
         if (fa.label) patch.aFatigue = fa.label;
         patch.hStreak = streakCalc(arr.h);
@@ -612,12 +613,13 @@
    *     间隔 ≤3 天      → 一周双赛(≤3天)   -0.125
    *     间隔 4~5 天     → 间隔4-5天         0      ← 这一档不扣分，才让「连续客场」接管
    *     间隔 ≥6 天      → 休息充足(≥6天)   +0.05
-   *   连续客场只作为补充信号：间隔那一档是 0 分时，改用 连续2/3个客场。
+   *   连续客场只作为补充信号：间隔那一档是 0 分时，改用「连续2个客场」
+   *   （条件：本场客场 + 上一场客场 + 间隔正好 4 天）。
    *
    * ★ 关键：间隔必须按【所有赛事】算（亚冠/杯赛也算赛程），不能只算同联赛。
    *   用 lately-record 的全量列表（RECENT_ALL），别再按 tournament_id 过滤。
    */
-  function fatigueCalc(matchDate, recents) {
+  function fatigueCalc(matchDate, recents, isAwayNow) {
     if (!recents || !recents.length) return { label: '', why: '没有近期比赛数据' };
     var notes = [], interval = null, away = null;
 
@@ -629,14 +631,16 @@
       notes.push(interval.why);
     }
 
-    /* ★ v15.14 新口径（按用户要求）：
-     *   「连续 2 个客场」= 上一场是客场 且 与这一场的间隔正好 4 天（不管是不是同一个联赛）。
+    /* ★ v15.16 口径（用户明确）：「连续 2 个客场」三个条件同时成立才算：
+     *   ① 本场这一方是【客场】（isAwayNow，由调用方传入：客队=true / 主队=false）
+     *   ② 上一场也是【客场】
+     *   ③ 与上一场的间隔正好 4 天（不管是否同联赛）
      *   「连续 3 个客场」已删除。
      */
     var prev = recents[0] || null;
     var awayRun = (prev && !prev.isHome) ? 1 : 0;
-    if (prev && !prev.isHome && gap === 4) {
-      away = { label: '连续2个客场', w: -0.1, why: '上一场是客场，间隔 4 天' };
+    if (isAwayNow === true && prev && !prev.isHome && gap === 4) {
+      away = { label: '连续2个客场', w: -0.1, why: '本场客场 + 上一场客场，间隔 4 天' };
       notes.push(away.why);
     }
 
