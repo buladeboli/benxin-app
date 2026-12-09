@@ -82,9 +82,9 @@
       why: '档位 × 每档 = 盘口数值（1 档 = 0.25 球）' },
     { k: 'HCP_CAP', g: '盘口与场景', n: '盘口封顶', d: 3, s: '0.25', min: 0.25, max: 6,
       why: '短长期净分差折算成盘口球数时的封顶，默认 3 球' },
-    { k: 'WATER_SUM', g: '盘口与场景', n: '上下盘水位之和', d: 2, s: '0.01', min: 1.5, max: 2.5,
-      why: '买下盘时用来估算下盘水位：下盘水位 = 本参数 − 记录的上盘水位。真实盘口的两边水位之和一般在 1.8~2.0，' +
-        '想更保守可以调到 1.9' },
+    { k: 'WATER_SUM', g: '盘口与场景', n: '上下盘水位之和', d: 1.85, s: '0.01', min: 1.5, max: 2.5,
+      why: '买下盘时用来估算下盘水位：下盘水位 = 本参数 − 记录的上盘水位。' +
+        '★ 亚盘净回报口径下，真实两边之和一般 1.80~1.92，默认 1.85；填 2.0 会把下盘水位高估约 0.15' },
     { k: 'W_ULTRA_LOW', g: '盘口与场景', n: '超低水上限', d: 0.8, s: '0.01', min: 0, max: 3,
       why: '水位 ≤ 该值 → 超低水' },
     { k: 'W_LOW', g: '盘口与场景', n: '低水上限', d: 0.9, s: '0.01', min: 0, max: 3,
@@ -93,6 +93,37 @@
       why: '水位 ≤ 该值 → 中水' },
     { k: 'W_HIGH', g: '盘口与场景', n: '高水上限', d: 1.09, s: '0.01', min: 0, max: 3,
       why: '水位 ≤ 该值 → 高水，否则超高水' },
+
+    /* ---- ★ v15.18 水位分档：按盘口档分组设阈值 ----
+     * 为什么：同一个 0.88，在平手盘是「高水」（78 分位），在一球半盘是「很低的水」（29 分位）。
+     *   绝对阈值跨盘口不可比 → 0.88 被统一判成「低水」，两类完全不同的情况混在一起。
+     * 用法：把「水位分档方式」设为 1（分档）后，下面的 WL_* 才生效；
+     *   设为 0 时仍用上面 W_ULTRA_LOW / W_LOW / W_MID / W_HIGH 那套绝对阈值（旧行为）。
+     * 默认值是拿 208 场真实数据按盘口档算的 33% / 66% 分位（低水线 / 高水线）——
+     *   刻意不用 25/75，因为那样中水会占 50%，等于一半比赛场景失效。
+     */
+    { k: 'WATER_MODE', g: '盘口与场景', n: '水位分档方式（0=绝对阈值 1=按盘口分档）', d: 1, s: '1', min: 0, max: 1, int: 1,
+      why: '0 = 老办法：所有盘口共用一套阈值；1 = 新办法：每个盘口档各有一套阈值（推荐）' },
+
+    { k: 'WL_0_LO', g: '水位分档', n: '平手盘 · 低水线', d: 0.80, s: '0.01', min: 0, max: 3,
+      why: '平手盘：水位 ≤ 该值 → 低水（再低一档叫超低水）' },
+    { k: 'WL_0_HI', g: '水位分档', n: '平手盘 · 高水线', d: 0.84, s: '0.01', min: 0, max: 3,
+      why: '平手盘：水位 > 该值 → 高水；两线之间 = 中水' },
+
+    { k: 'WL_025_LO', g: '水位分档', n: '平半盘 · 低水线', d: 0.88, s: '0.01', min: 0, max: 3, why: '±0.25 盘的低水线' },
+    { k: 'WL_025_HI', g: '水位分档', n: '平半盘 · 高水线', d: 0.99, s: '0.01', min: 0, max: 3, why: '±0.25 盘的高水线' },
+
+    { k: 'WL_05_LO', g: '水位分档', n: '半球盘 · 低水线', d: 0.86, s: '0.01', min: 0, max: 3, why: '±0.5 盘的低水线' },
+    { k: 'WL_05_HI', g: '水位分档', n: '半球盘 · 高水线', d: 0.98, s: '0.01', min: 0, max: 3, why: '±0.5 盘的高水线' },
+
+    { k: 'WL_1_LO', g: '水位分档', n: '一球盘 · 低水线', d: 0.90, s: '0.01', min: 0, max: 3, why: '±1 盘的低水线' },
+    { k: 'WL_1_HI', g: '水位分档', n: '一球盘 · 高水线', d: 0.99, s: '0.01', min: 0, max: 3, why: '±1 盘的高水线' },
+
+    { k: 'WL_15_LO', g: '水位分档', n: '一球半盘 · 低水线', d: 0.87, s: '0.01', min: 0, max: 3, why: '±1.5 盘的低水线' },
+    { k: 'WL_15_HI', g: '水位分档', n: '一球半盘 · 高水线', d: 0.97, s: '0.01', min: 0, max: 3, why: '±1.5 盘的高水线' },
+
+    { k: 'WL_2_LO', g: '水位分档', n: '两球以上 · 低水线', d: 0.86, s: '0.01', min: 0, max: 3, why: '±2 及以上盘的低水线' },
+    { k: 'WL_2_HI', g: '水位分档', n: '两球以上 · 高水线', d: 0.93, s: '0.01', min: 0, max: 3, why: '±2 及以上盘的高水线' },
     { k: 'MOVE_SMALL', g: '盘口与场景', n: '微调上限', d: 0.25, s: '0.05', min: 0, max: 3,
       why: 'ABS(终盘−初盘) ≤ 该值 → 微调' },
     { k: 'MOVE_MID', g: '盘口与场景', n: '中幅上限', d: 0.5, s: '0.05', min: 0, max: 3,
@@ -748,7 +779,7 @@
     };
     const Lw = numOrNull(inp.openWater), Mw = numOrNull(inp.closeWater);
     const Nv = (K === null || J === null) ? 0 : K - J;
-    const O = waterLevel(Lw, P);
+    const O = waterLevel(Lw, P, J);
     const Pp = moveLevel(Math.abs(Nv), P);
     const MV = hcpMove(J, K);
     const SC = sceneOf(I, J, K, O, P, LIB);
@@ -862,10 +893,57 @@
    * 水位分档。★ v15：没填水位返回「未知」，不再把「没填」当成 0 判成「超低水」。
    *   「未知」不匹配任何水档 → sceneOf 落「平手或错误」，并在 evaluate 里写进 warn 列表。
    */
-  function waterLevel(l, P) {
+  /**
+   * ★ v15.19 谁是上盘 + 上/下盘水位（纯函数，V站填充和测试共用）
+   *   规则：盘口为负（主队让球）→ 主队上盘；为正（客队让球）→ 客队上盘；
+   *        平手盘（|盘| ≤ 0.125）→ 水位低的那一侧是上盘。
+   *   返回 { upperIsHome, up, low }（up/low 是「水位」原值，可能为 NaN）
+   */
+  function upperWaterSide(plate, homeWater, awayWater) {
+    const hw = num(homeWater, NaN), aw = num(awayWater, NaN);
+    const pv = num(plate, NaN);
+    const flatSide = (isFinite(hw) && isFinite(aw)) ? (hw <= aw) : true;
+    const upperIsHome = (isFinite(pv) && Math.abs(pv) > 0.125) ? (pv < 0) : flatSide;
+    return { upperIsHome: upperIsHome, up: upperIsHome ? hw : aw, low: upperIsHome ? aw : hw };
+  }
+
+  /* ★ v15.18 盘口档：同一个水位在不同盘口含义不同，所以按盘口选阈值 */
+  const WATER_BANDS = [
+    { n: '平手',   lo: 'WL_0_LO',   hi: 'WL_0_HI',   max: 0.125 },
+    { n: '平半',   lo: 'WL_025_LO', hi: 'WL_025_HI', max: 0.375 },
+    { n: '半球',   lo: 'WL_05_LO',  hi: 'WL_05_HI',  max: 0.75 },
+    { n: '一球',   lo: 'WL_1_LO',   hi: 'WL_1_HI',   max: 1.25 },
+    { n: '一球半', lo: 'WL_15_LO',  hi: 'WL_15_HI',  max: 1.75 },
+    { n: '两球+',  lo: 'WL_2_LO',   hi: 'WL_2_HI',   max: 1e9 },
+  ];
+  function waterBandOf(hcp) {
+    const a = Math.abs(num(hcp, 0));
+    for (let i = 0; i < WATER_BANDS.length; i++) if (a <= WATER_BANDS[i].max) return WATER_BANDS[i];
+    return WATER_BANDS[WATER_BANDS.length - 1];
+  }
+  /**
+   * 水位分档。★ v15：没填水位返回「未知」。
+   * ★ v15.18：hcp（该水位对应的盘口值）传进来后，按「盘口档」选阈值；
+   *   极端档（超低/超高）= 中水带宽的 1/4，自动跟着两条线缩放。
+   */
+  function waterLevel(l, P, hcp) {
     if (l === null || l === undefined || l === '') return '未知';
     const v = num(l, NaN);
     if (!isFinite(v)) return '未知';
+    const byHcp = Number(num(P.WATER_MODE, 1)) === 1;
+    if (byHcp) {
+      const b = waterBandOf(hcp);
+      const L = num(P[b.lo], NaN), H = num(P[b.hi], NaN);
+      if (isFinite(L) && isFinite(H) && H > L) {
+        const tail = Math.max(0.02, (H - L) / 4);
+        if (v <= L - tail) return '超低水';
+        if (v <= L) return '低水';
+        if (v <= H) return '中水';
+        if (v <= H + tail) return '高水';
+        return '超高水';
+      }
+    }
+    /* 绝对阈值（旧行为 / 兜底） */
     if (v <= num(P.W_ULTRA_LOW, 0.8)) return '超低水';
     if (v <= num(P.W_LOW, 0.9)) return '低水';
     if (v <= num(P.W_MID, 0.99)) return '中水';
@@ -1242,7 +1320,7 @@
       }
       const w = num(rec.inp.closeWater !== '' && rec.inp.closeWater !== undefined ? rec.inp.closeWater : rec.inp.openWater, 0.95);
       const water = d === 'down' ? Math.max(0.5, Math.round((num(P.WATER_SUM, 2) - w) * 100) / 100) : w;
-      const profit = win === null ? null : (win ? (water - 1) : -1);
+      const profit = win === null ? null : (win ? water : -1);
       return { rec: rec, r: r, conf: c, dir: d, win: win, water: water, profit: profit };
     });
     const T = [num(P.CONF_T1, 80), num(P.CONF_T2, 65), num(P.CONF_T3, 50), num(P.CONF_T4, 35)];
@@ -1984,7 +2062,7 @@
     if (mode === 'home') {
       /* 两栏都是主队水位：先看是不是「初盘、终盘都是中水」→ 不推荐；
        * 否则用初盘水位判（与场景口径一致），初盘是中水就改用终盘。 */
-      const lvL0 = Lw ? waterLevel(Lw, P) : '', lvM0 = Mw ? waterLevel(Mw, P) : '';
+      const lvL0 = Lw ? waterLevel(Lw, P, J) : '', lvM0 = Mw ? waterLevel(Mw, P, K) : '';
       if (Lw && Mw && inMid(lvL0) && inMid(lvM0)) {
         return {
           side: 0, upSide: '平手', from: 'water', w: Lw, other: Mw, lvW: lvL0, lvO: lvM0,
@@ -1994,7 +2072,7 @@
       const wH = (Lw && !inMid(lvL0)) ? Lw : (Mw || Lw);
       if (!wH) return fallback('没填水位');
       wh = wH; wa = rd2(sum - wH);
-      src = '平手盘 → 记录的是<b>主队水位</b> ' + wH + '（' + waterLevel(wH, P) + '），' +
+      src = '平手盘 → 记录的是<b>主队水位</b> ' + wH + '（' + waterLevel(wH, P, J) + '），' +
         '客队按水位之和 ' + sum + ' 推得 ' + wa;
     } else if (mode === 'columns' && Lw && Mw) {
       wh = Lw; wa = Mw;
@@ -2008,7 +2086,7 @@
       return fallback('没填水位');
     }
     if (!wh || !wa) return fallback('水位不全');
-    const lvH = waterLevel(wh, P), lvA = waterLevel(wa, P);
+    const lvH = waterLevel(wh, P, J), lvA = waterLevel(wa, P, J);
     if (inMid(lvH) && inMid(lvA)) {
       return {
         side: 0, upSide: '平手', from: 'water', w: wh, other: wa, lvW: lvH, lvO: lvA,
@@ -2267,7 +2345,7 @@
         const win = (rc.dir === 'up') ? upWin : !upWin;
         const wUp = num(rec.inp.closeWater !== '' && rec.inp.closeWater !== undefined ? rec.inp.closeWater : rec.inp.openWater, 0.95);
         const water = rc.dir === 'down' ? Math.max(0.5, Math.round((num(P.WATER_SUM, 2) - wUp) * 100) / 100) : wUp;
-        res = { win: win, water: water, profit: win ? (water - 1) : -1 };
+        res = { win: win, water: water, profit: win ? water : -1 };
       }
       return { rec: rec, r: r, rc: rc, res: res };
     });
@@ -2490,6 +2568,16 @@
         for (const d of PARAM_DEFS) if (d.k in o) store.P[d.k] = o[d.k];
         // 兼容旧版本：把过低的保留位数抬到 8，避免逐位对账时出现 1e-5 级误差
         if (store.P.AD_BIGWIN_ROUND < 8) store.P.AD_BIGWIN_ROUND = 8;
+        /* ★ v15.17 一次性迁移：水位和的旧默认是 2，真实约 1.85。
+           存档里还是 2（= 从没手动改过）→ 自动改成 1.85。 */
+        try {
+          const MK = 'benxin.mig.waterSum185';
+          if (!localStorage.getItem(MK)) {
+            if (Math.abs(Number(store.P.WATER_SUM) - 2) < 1e-9) store.P.WATER_SUM = 1.85;
+            localStorage.setItem(MK, '1');
+            try { localStorage.setItem(LS_P, JSON.stringify(store.P)); } catch (e2) { }
+          }
+        } catch (e3) { }
       }
     } catch (e) { }
   }
@@ -2627,7 +2715,12 @@
     '初盘时间', '终盘时间'];
   const VERDICT_HEADERS = ['中水二次判定'];
   const STAT_HEADERS = ['统计分类', '统计项', '场次', '投注盈利场次', '投注盈利概率'];
-  const EXTRA_HEADERS = ['主队近6场实际场次', '客队近6场实际场次', '手动指定上盘方'];
+  /* ★ v15.19：额外输入列（放最后，方便兼容旧文件）
+   *   初盘下盘水位 / 终盘下盘水位 —— V站 抓取时自动写入。
+   *   用途：① 相对水位 = 上盘水 ÷ (上盘水 + 下盘水) ② 两边水位和（抽水率）③ 真实 EV
+   */
+  const EXTRA_HEADERS = ['主队近6场实际场次', '客队近6场实际场次', '手动指定上盘方',
+    '初盘下盘水位', '终盘下盘水位', '投注热门'];
   const ALL_HEADERS = RECORD_HEADERS.concat(MATCH_HEADERS, VERDICT_HEADERS, STAT_HEADERS, EXTRA_HEADERS);
   /** 只含「比赛概要」的精简列（导出给 Excel / 人看的时候用） */
   const SUMMARY_HEADERS = [
@@ -2657,6 +2750,10 @@
     '主队近6场实际场次': 'hADGames', '客队近6场实际场次': 'aADGames',
     // ★ v15：手动指定机构让球方（主队 / 客队 / 平手）；空 = 自动判定
     '手动指定上盘方': 'upSideManual',
+    // ★ v15.19：下盘（受让方）水位，V站抓取自动写入
+    '初盘下盘水位': 'openWaterLow', '终盘下盘水位': 'closeWaterLow',
+    // ★ v15.20：投注热门（手动标记，不参与算盘，只用于统计/归类/2串1降权）
+    '投注热门': 'hot',
   };
 
   /* ---------------- 14b. 输入字段定义（表单 / 导入 / 导出共用同一份顺序） ---------------- */
@@ -2706,7 +2803,7 @@
     ['hADGames', '主队近6场实际场次(可选)'], ['aADGames', '客队近6场实际场次(可选)'],
   ].forEach(function (t) { INPUT_FIELDS.push({ k: t[0], n: t[1] }); });
   const NUMERIC_INPUT = ['round', 'hRank', 'aRank', 'hGames', 'hPts', 'aGames', 'aPts',
-    'openWater', 'closeWater', 'hADGames', 'aADGames', 'seq'];
+    'openWater', 'closeWater', 'openWaterLow', 'closeWaterLow', 'hADGames', 'aADGames', 'seq'];
   const PLACEHOLDER_INPUT = ['phCorePan', 'phTag', 'phScene', 'phArb', 'phTotal', 'phStrength'];
   const BLANK_WORDS = ['无', '空', '-', '—', '/', 'N/A', 'NA', 'null', 'undefined', '待定', '未'];
 
@@ -2790,6 +2887,9 @@
     const o = {};
     INPUT_FIELDS.forEach(function (f) { o[f.k] = ''; });
     o.upSideManual = '';   // ★ v15：手动指定机构让球方（不在 81 列标准整行里，单独存、随 JSON/XLSX 明细一起导出）
+    o.openWaterLow = '';   // ★ v15.19：初盘下盘水位（V站抓取自动填，用于相对水位/两边和）
+    o.closeWaterLow = '';  // ★ v15.19：终盘下盘水位
+    o.hot = '';            // ★ v15.20：投注热门标记（'1' = 热门；空 = 普通）
     return o;
   }
   /** 输入对象 → 整行逗号文本（顺序 = INPUT_FIELDS；占位列写“无”） */
@@ -3099,6 +3199,7 @@
     saveIters, loadIters, defaultIters, curIter,
     evaluate, attackDefense, formScore, rankScore, adjustScore, sceneOf,
     plateText, plateValue, lineTextOfBall, inputLine, waterLevel, moveLevel, tierOf, settle,
+    upperWaterSide, waterBandOf, WATER_BANDS,
     clampMed, sgn, round, num, floorTo, truthy, toDate, hoursBetween,
     wilson, pct, groupRates, decide, statHint, BREAKEVEN,
     sceneKeyOf, sceneSide, sideOf, sideRates,

@@ -45,6 +45,7 @@
   /* ---------------- 打分 ---------------- */
   function scoreOne(x, logic, W, agg) {
     const r = x.r, inp = x.rec.inp;
+    const hot = !!(inp.hot && String(inp.hot) !== '');   // ★ v15.20 是否手动标记为投注热门
     const d = C.decide(r, agg);
     const rc = C.recommend(r, agg);          // v13 统一推荐引擎
     const ss = C.sceneSide(r.scene, C.store.LIB);
@@ -67,7 +68,7 @@
     // 水位：买上盘用记录的水位；买下盘用 WATER_SUM − 水位 估算
     const wUp = C.num(inp.closeWater !== undefined && inp.closeWater !== '' ? inp.closeWater : inp.openWater, 0.95);
     const water = rc.dir === 'down' ? Math.max(0.5, Math.round((C.num(C.store.P.WATER_SUM, 2) - wUp) * 100) / 100) : wUp;
-    const ev = effRate * (water - 1) - (1 - effRate);
+    const ev = effRate * water - (1 - effRate);
     const conf = C.confidence(r, agg, C.store.P);
     let raw = 0, eligible = true, why = [];
 
@@ -87,10 +88,16 @@
         else raw = rc.score;
         break;
     }
+    /* ★ v15.20 投注热门降权：热门说明市场已充分定价（水位通常更低、赔率更差），
+       所以同等条件下优先级往下降一档 —— 但只扣固定分，不是排到最后。 */
+    if (hot) {
+      raw -= 15;
+      why.push('已标「投注热门」→ 排序 −15（同样的信号优先选非热门场次）');
+    }
     return {
       x: x, r: r, inp: inp, d: d, sd: sd, conf: conf, rc: rc,
       raw: raw, eligible: eligible, why: why,
-      rate: effRate, lo: effLo, water: water, ev: ev,
+      hot: hot, rate: effRate, lo: effLo, water: water, ev: ev,
       upRate: upRate, sideUse: sideUse, usedScene: useScene,
       sceneN: gs ? gs.dn : 0, sideN: gSide ? gSide.dn : 0,
     };
@@ -245,7 +252,7 @@
       if (!useSide && sd.dir === 'down' && rate !== null) rate = 1 - rate;   // 下盘 = 1 − 上盘
       const wUp = C.num(rec.inp.closeWater !== '' && rec.inp.closeWater !== undefined ? rec.inp.closeWater : rec.inp.openWater, 0.95);
       const w = sd.dir === 'down' ? Math.max(0.5, Math.round((C.num(C.store.P.WATER_SUM, 2) - wUp) * 100) / 100) : wUp;
-      const ev = rate === null ? null : rate * (w - 1) - (1 - rate);
+      const ev = rate === null ? null : rate * w - (1 - rate);
       const sideTxt = sd.dir === 'none'
         ? '无指向'
         : sd.side + ' · ' + sd.team;
@@ -254,7 +261,8 @@
         seq: rec.seq,
         league: rec.inp.league || '',
         round: rec.inp.round === undefined || rec.inp.round === '' ? '' : rec.inp.round,
-        match: (rec.inp.home || '?') + ' vs ' + (rec.inp.away || '?'),
+        match: (rec.inp.hot && String(rec.inp.hot) !== '' ? '🔥 ' : '') +
+          (rec.inp.home || '?') + ' vs ' + (rec.inp.away || '?'),
         core: r.corePanText,
         side: sd.dir === 'none' ? '<span class="mini">无指向（' + r.scene + '）</span>' : ('<b>' + sideTxt + '</b><br><span class="mini">' + C.sceneKeyOf(r.scene) + ' ' + sd.scene.label + '</span>'),
         arb: r.arb,
@@ -282,9 +290,12 @@
         one.appendChild(ck);
         const sc = (rec.inp.scoreText ? ' [' + String(rec.inp.scoreText).trim() + ']' : '');
         const rd = (rec.inp.round === undefined || rec.inp.round === '') ? '?' : rec.inp.round;
+        const isHot = !!(rec.inp.hot && String(rec.inp.hot) !== '');
+        if (isHot) one.classList.add('hot');
         one.appendChild(U.el('span', {
-          text: '#' + rec.seq + '　' + (rec.inp.league || '') + '　第' + rd + '轮　' +
-            (rec.inp.home || '?') + ' vs ' + (rec.inp.away || '?') + sc
+          html: (isHot ? '<span class="hot-tag">🔥热门</span> ' : '') +
+            '#' + U.esc(String(rec.seq)) + '　' + U.esc(rec.inp.league || '') + '　第' + U.esc(String(rd)) + '轮　' +
+            U.esc((rec.inp.home || '?') + ' vs ' + (rec.inp.away || '?')) + U.esc(sc)
         }));
         list.appendChild(one);
       });

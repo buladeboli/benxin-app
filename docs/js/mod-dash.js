@@ -65,47 +65,211 @@
     quick.appendChild(qa);
     host.appendChild(quick);
 
-    /* —— 最近记录 —— */
-    const recent = rs.slice(-10).reverse();
-    const c = U.el('div', { class: 'card' });
-    c.appendChild(U.el('h2', {}, [document.createTextNode('最近记录'),
-      U.el('span', { class: 'hint', text: '最新的 10 场' })]));
-    c.appendChild(U.el('div', { html: U.table([
-      { k: 'seq', n: '#', w: '44px' },
-      { k: 'league', n: '联赛', w: '54px' },
-      { k: 'match', n: '对阵', w: '180px' },
-      { k: 'up', n: '上盘方', w: '60px' },
-      { k: 'core', n: '本心实力盘', w: '116px' },
-      { k: 'scene', n: '八大场景', w: '210px' },
-      { k: 'dir', n: '推荐方向', w: '120px' },
-      { k: 'arb', n: '仲裁结论', w: '190px' },
-      { k: 'total', n: '评分', w: '60px' },
-      { k: 'str', n: '强度', w: '52px' },
-      { k: 'act', n: '结果', w: '60px' },
-    ], recent.map(function (x) {
-      const sd = C.sideOf(x.r, C.store.LIB);
-      return {
-        seq: x.rec.seq,
-        league: x.rec.inp.league || '',
-        match: U.esc((x.rec.inp.home || '?') + ' vs ' + (x.rec.inp.away || '?')),
-        up: x.r.upSide === '平手' ? U.pill('平手', 'mute') : U.pill(x.r.upSide, 'info'),
-        core: '<span class="pill info">' + U.esc(x.r.corePanText) + '</span>',
-        scene: '<span class="ellip" title="' + U.esc(x.r.scene) + '">' + U.esc(x.r.scene) + '</span>',
-        dir: sd.dir === 'none' ? '<span class="mini">不参与</span>' : U.esc(sd.team + '（' + sd.side + '）'),
-        arb: C.arbIsVeto(x.r) ? U.pill(x.r.arb, 'bad')
-          : C.arbIsBad(x.r) ? U.pill(x.r.arb, 'warn')
-            : C.arbIsOk(x.r) ? U.pill(x.r.arb, 'ok') : U.pill(x.r.arb, 'info'),
-        total: U.fmt(x.r.total, 2),
-        str: x.r.strength === '强' ? U.pill('强', 'ok') : x.r.strength === '中' ? U.pill('中', 'warn') : U.pill('弱', 'mute'),
-        act: x.r.actual ? (x.r.actual === '赢盘' ? U.pill('赢盘', 'ok') : x.r.actual === '输盘' ? U.pill('输盘', 'bad') : U.pill('走水', 'mute'))
-          : '<span class="mini">待开奖</span>',
-      };
-    })) }));
-    if (!recent.length) c.appendChild(U.note('还没有记录。去「批量计算 → ① 单场录入」建一场，或在「导出 / 导入」里恢复一份备份。', 'warn'));
-    host.appendChild(c);
+    /* —— 全部记录（可筛选 / 分页 / 带主客水位）—— */
+    host.appendChild(allRecordsCard(rs));
 
     /* —— 记录库体检 —— */
     host.appendChild(dataAuditCard());
+  }
+
+  /* ---------------------------------------------------------- 全部记录（筛选+分页） */
+  const DS = {
+    page: 1, size: 20,
+    res: 'all',        // all | open(待开奖) | win | lose | push
+    hot: 'all',        // all | hot | normal
+    lg: '', scene: '', tag: '',
+    q: '',
+  };
+
+  function num0(v) { const n = Number(v); return (v === '' || v === null || v === undefined || !isFinite(n)) ? null : n; }
+
+  /** 主队/客队水位（用「上盘水位 + 下盘水位」按上盘方还原） */
+  function homeAwayWater(r, inp) {
+    const up = num0(inp.openWater), low = num0(inp.openWaterLow);
+    if (up === null && low === null) return { h: null, a: null, sum: null };
+    const upHome = r.upSide === '主队';
+    const upAway = r.upSide === '客队';
+    let h = null, a = null;
+    if (up !== null && low !== null) {
+      h = upHome ? up : (upAway ? low : up);
+      a = upHome ? low : (upAway ? up : low);
+    } else {
+      h = up; a = null;
+    }
+    const sum = (up !== null && low !== null) ? Math.round((up + low) * 100) / 100 : null;
+    return { h: h, a: a, sum: sum };
+  }
+
+  function allRecordsCard(rs) {
+    const c = U.el('div', { class: 'card' });
+    c.appendChild(U.el('h2', {}, [document.createTextNode('全部记录'),
+      U.el('span', { class: 'hint', text: '可筛选 / 分页 · 含主客队水位 / 推荐方向 / 投注热门' })]));
+
+    /* ---- 筛选条 ---- */
+    const fRow = U.el('div', { class: 'row', style: { marginBottom: '8px', alignItems: 'center' } });
+
+    // 结果
+    fRow.appendChild(U.field('结果', U.select([
+      { v: 'all', n: '全部' }, { v: 'open', n: '待开奖' },
+      { v: 'win', n: '上盘赢盘' }, { v: 'lose', n: '上盘输盘' }, { v: 'push', n: '走水' },
+    ], DS.res, function (v) { DS.res = v; DS.page = 1; window.App.refresh(); }, { style: { minWidth: '104px' } })));
+
+    // 热门
+    fRow.appendChild(U.field('投注热门', U.select([
+      { v: 'all', n: '全部' }, { v: 'hot', n: '🔥 只看热门' }, { v: 'normal', n: '只看非热门' },
+    ], DS.hot, function (v) { DS.hot = v; DS.page = 1; window.App.refresh(); }, { style: { minWidth: '110px' } })));
+
+    // 深浅
+    fRow.appendChild(U.field('深/浅开', U.select([
+      { v: '', n: '全部' }, { v: '深开', n: '深开' }, { v: '浅开', n: '浅开' }, { v: '平手', n: '平手' },
+    ], DS.tag, function (v) { DS.tag = v; DS.page = 1; window.App.refresh(); }, { style: { minWidth: '92px' } })));
+
+    // 联赛
+    const lgs = {};
+    rs.forEach(function (x) { const l = x.rec.inp.league || ''; if (l) lgs[l] = (lgs[l] || 0) + 1; });
+    fRow.appendChild(U.field('联赛', U.select([{ v: '', n: '全部（' + rs.length + '）' }].concat(
+      Object.keys(lgs).sort().map(function (l) { return { v: l, n: l + '（' + lgs[l] + '）' }; })
+    ), DS.lg, function (v) { DS.lg = v; DS.page = 1; window.App.refresh(); }, { style: { minWidth: '130px' } })));
+
+    // 场景
+    const scs = {};
+    rs.forEach(function (x) { const s2 = x.r.scene || ''; if (s2) scs[s2] = (scs[s2] || 0) + 1; });
+    fRow.appendChild(U.field('场景 / 水档', U.select([{ v: '', n: '全部' }].concat(
+      Object.keys(scs).sort(function (a, b) { return scs[b] - scs[a]; })
+        .map(function (k) { return { v: k, n: k + '（' + scs[k] + '）' }; })
+    ), DS.scene, function (v) { DS.scene = v; DS.page = 1; window.App.refresh(); }, { style: { minWidth: '210px' } })));
+
+    // 关键字
+    fRow.appendChild(U.field('搜队名', U.input(DS.q, function (v) { DS.q = v; DS.page = 1; window.App.refresh(); },
+      { placeholder: '主队或客队', style: { minWidth: '110px' } })));
+
+    // 每页
+    fRow.appendChild(U.field('每页', U.select(
+      [20, 50, 100, 200].map(function (n) { return { v: String(n), n: n + ' 场' }; }),
+      String(DS.size), function (v) { DS.size = Number(v); DS.page = 1; window.App.refresh(); },
+      { style: { minWidth: '86px' } })));
+
+    fRow.appendChild(U.btn('重置筛选', function () {
+      DS.res = 'all'; DS.hot = 'all'; DS.tag = ''; DS.lg = ''; DS.scene = ''; DS.q = ''; DS.page = 1;
+      window.App.refresh();
+    }, 'sm ghost'));
+
+    c.appendChild(fRow);
+
+    /* ---- 过滤 ---- */
+    const q = DS.q.trim();
+    const list = rs.filter(function (x) {
+      const inp = x.rec.inp, r = x.r;
+      if (DS.res !== 'all') {
+        const a = r.actual || '';
+        if (DS.res === 'open' && a) return false;
+        if (DS.res === 'win' && a !== '赢盘') return false;
+        if (DS.res === 'lose' && a !== '输盘') return false;
+        if (DS.res === 'push' && a !== '走水') return false;
+      }
+      if (DS.hot !== 'all') {
+        const isHot = !!(inp.hot && String(inp.hot) !== '');
+        if (DS.hot === 'hot' && !isHot) return false;
+        if (DS.hot === 'normal' && isHot) return false;
+      }
+      if (DS.tag && (r.Q || '') !== DS.tag) return false;
+      if (DS.lg && (inp.league || '') !== DS.lg) return false;
+      if (DS.scene && (r.scene || '') !== DS.scene) return false;
+      if (q) {
+        const t = (inp.home || '') + ' ' + (inp.away || '');
+        if (t.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+
+    /* ---- 分页（总数 → 页码）---- */
+    const total = list.length;
+    const pages = Math.max(1, Math.ceil(total / DS.size));
+    if (DS.page > pages) DS.page = pages;
+    if (DS.page < 1) DS.page = 1;
+    const shown = list.slice((DS.page - 1) * DS.size, DS.page * DS.size);
+
+    c.appendChild(U.el('div', {
+      class: 'mini', style: { margin: '2px 0 8px' },
+      text: '共 ' + total + ' 场（全部 ' + rs.length + ' 场）　第 ' + DS.page + ' / ' + pages + ' 页' +
+        (DS.hot === 'hot' ? '　🔥 热门 ' + rs.filter(function (x) { return x.rec.inp.hot && String(x.rec.inp.hot) !== ''; }).length + ' 场' : '')
+    }));
+
+    const cols = [
+      { k: 'seq', n: '#', w: '44px' },
+      { k: 'league', n: '联赛', w: '52px' },
+      { k: 'round', n: '轮次', w: '44px' },
+      { k: 'match', n: '对阵', w: '150px' },
+      { k: 'hot', n: '热门', w: '46px' },
+      { k: 'up', n: '初盘/终盘', w: '128px' },
+      { k: 'hwa', n: '主队水位 初/终', w: '104px' },
+      { k: 'awa', n: '客队水位 初/终', w: '104px' },
+      { k: 'sum', n: '两边和', w: '58px' },
+      { k: 'water', n: '上盘水位 初/终', w: '104px' },
+      { k: 'tag', n: '深/浅开', w: '56px' },
+      { k: 'scene', n: '场景', w: '168px' },
+      { k: 'dir', n: '推荐方向', w: '132px' },
+      { k: 'sc', n: '比分', w: '54px' },
+      { k: 'act', n: '结果', w: '58px' },
+    ];
+
+    const rows = shown.map(function (x) {
+      const inp = x.rec.inp, r = x.r;
+      const sd = C.sideOf(r, C.store.LIB);
+      const wa = homeAwayWater(r, inp);
+      const upHome = r.upSide === '主队';
+      const lowC = num0(inp.closeWaterLow);
+      const upC = num0(inp.closeWater);
+      // 主/客 的终盘水位（同理按上盘方还原）
+      const hC = (upC === null && lowC === null) ? null
+        : (upHome ? upC : (r.upSide === '客队' ? lowC : upC));
+      const aC = (upC === null && lowC === null) ? null
+        : (upHome ? lowC : (r.upSide === '客队' ? upC : lowC));
+      const f2 = function (v) { return (v === null || v === undefined) ? '—' : U.fmt(v, 2); };
+      return {
+        seq: x.rec.seq,
+        league: inp.league || '',
+        round: (inp.round === undefined || inp.round === '') ? '' : inp.round,
+        match: (inp.home || '?') + ' vs ' + (inp.away || '?'),
+        hot: (inp.hot && String(inp.hot) !== '') ? U.pill('🔥', 'warn') : '',
+        up: f2(num0(inp.open)) + ' / ' + f2(num0(inp.close)),
+        hwa: f2(wa.h) + ' / ' + f2(hC),
+        awa: f2(wa.a) + ' / ' + f2(aC),
+        sum: f2(wa.sum),
+        water: f2(num0(inp.openWater)) + ' / ' + f2(upC) + (r.upSide && r.upSide !== '平手' ? '<span class="mini">(' + r.upSide + ')</span>' : ''),
+        tag: r.Q || '',
+        scene: '<span class="ellip" title="' + U.esc(r.scene) + '">' + U.esc(r.scene) + '</span>',
+        dir: sd.dir === 'none' ? '<span class="mini">不参与</span>' : U.esc(sd.team + '（' + sd.side + '）'),
+        sc: inp.scoreText || '',
+        act: r.actual ? (r.actual === '赢盘' ? U.pill('赢盘', 'ok') : r.actual === '输盘' ? U.pill('输盘', 'bad') : U.pill('走水', 'mute'))
+          : '<span class="mini">待开奖</span>',
+      };
+    });
+
+    if (!rows.length) {
+      c.appendChild(U.note('没有符合条件的记录。试试「重置筛选」。', 'warn'));
+    } else {
+      c.appendChild(U.el('div', { html: U.table(cols, rows), style: { maxHeight: '62vh', overflow: 'auto' } }));
+    }
+
+    /* ---- 翻页 ---- */
+    if (pages > 1) {
+      const pg = U.el('div', { class: 'row', style: { marginTop: '8px', alignItems: 'center' } });
+      pg.appendChild(U.btn('« 首页', function () { DS.page = 1; window.App.refresh(); }, 'sm ghost'));
+      pg.appendChild(U.btn('‹ 上一页', function () { DS.page = Math.max(1, DS.page - 1); window.App.refresh(); }, 'sm'));
+      pg.appendChild(U.el('span', { class: 'mini', text: DS.page + ' / ' + pages }));
+      pg.appendChild(U.btn('下一页 ›', function () { DS.page = Math.min(pages, DS.page + 1); window.App.refresh(); }, 'sm'));
+      pg.appendChild(U.btn('末页 »', function () { DS.page = pages; window.App.refresh(); }, 'sm ghost'));
+      const jump = U.el('input', { type: 'number', min: '1', max: String(pages), style: { width: '70px' } });
+      pg.appendChild(U.btn('跳到', function () {
+        const v = Math.max(1, Math.min(pages, Number(jump.value) || 1));
+        DS.page = v; window.App.refresh();
+      }, 'sm ghost'));
+      pg.appendChild(jump);
+      c.appendChild(pg);
+    }
+
+    return c;
   }
 
   /* -------------------------------------------------------------- 记录库体检 */

@@ -40,7 +40,7 @@
       if (win) w++;
       const wUp = Number(x.rec.inp.closeWater || x.rec.inp.openWater || 0.95);
       const water = down ? Math.max(0.5, Math.round((C.num(P.WATER_SUM, 2) - wUp) * 100) / 100) : wUp;
-      roi += win ? (water - 1) : -1;
+      roi += win ? water : -1;
       confSum += C.confidence(r, agg, P).score;
     });
     const n = list.length, rate = w / n;

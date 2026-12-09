@@ -105,7 +105,19 @@
     return once('/new-match/new-detail/base-info?match_id=' + matchId);
   }
 
-  /** 韦* 的变化史 → 初盘/终盘（盘口带符号）+ 双水位 + 两个时间 */
+  /**
+   * 韦* 水位口径转换。
+   *   ★ v15.19：V站给的是**欧赔**（1.87），本工具要的是**亚盘净回报**（0.87）。
+   *   以前直接填 1.87 → 用户必须手动 −1，而且「两边和」会变成 3.72（无意义）。
+   *   这里统一在源头 −1；如果拿到的本来就已经是净回报（≤1.2），则原样保留。
+   */
+  function toWater(v) {
+    var n = Number(v);
+    if (!isFinite(n) || n <= 0) return NaN;
+    return n > 1.2 ? Math.round((n - 1) * 100) / 100 : n;
+  }
+
+  /** 韦* 的变化史 → 初盘/终盘（盘口带符号）+ 双水位（已转净回报）+ 两个时间 */
   function weiHistory(matchId) {
     return once('/new-match/detail/odds/detail/list?match_id=' + matchId +
       '&book_id=' + BOOK_WEI + '&type_id=1').then(function (d) {
@@ -121,8 +133,8 @@
         if (!rows.length) throw new Error('这家公司没有变化记录');
         var newest = rows[0], oldest = rows[rows.length - 1];   // 接口按时间倒序
         return {
-          open: oldest.plate, openWater: oldest.home, openWaterAway: oldest.away, openTs: oldest.ts,
-          close: newest.plate, closeWater: newest.home, closeWaterAway: newest.away, closeTs: newest.ts,
+          open: oldest.plate, openWater: toWater(oldest.home), openWaterAway: toWater(oldest.away), openTs: oldest.ts,
+          close: newest.plate, closeWater: toWater(newest.home), closeWaterAway: toWater(newest.away), closeTs: newest.ts,
           count: rows.length, rows: rows
         };
       });
@@ -301,8 +313,23 @@
       weiRes = w;
       patch.open = String(w.open);
       patch.close = String(w.close);
-      patch.openWater = String(w.openWater);
-      patch.closeWater = String(w.closeWater);
+      /* ★ v15.19：区分「上盘水位」和「下盘水位」
+       *   以前只填左侧（主队）水位 → 客队让球时上盘其实是客队，得手改。
+       *   现在：盘口为负（主队让球）→ 主队上盘；为正（客队让球）→ 客队上盘；
+       *        平手盘 → 水位低的那一侧是上盘（和 evaluate 里平手盘口径一致）。
+       *   openWater = 上盘水位（引擎用）；openWaterLow = 下盘水位（存下来给相对水位/两边和用）。
+       */
+      var opv = Number(w.open);
+      var isFlat = !isFinite(opv) || Math.abs(opv) <= 0.125;
+      /* ★ v15.19 上盘方/水位判定改成调用 Core.upperWaterSide（和测试共用同一份逻辑） */
+      var U0 = global.Core.upperWaterSide(opv, w.openWater, w.openWaterAway);
+      var U1 = global.Core.upperWaterSide(opv, w.closeWater, w.closeWaterAway);
+      var upperIsHome = U0.upperIsHome;
+      var upO = U0.up, dnO = U0.low, upC = U1.up, dnC = U1.low;
+      patch.openWater = String(isFinite(upO) ? upO : w.openWater);
+      patch.closeWater = String(isFinite(upC) ? upC : w.closeWater);
+      patch.openWaterLow = String(isFinite(dnO) ? dnO : '');
+      patch.closeWaterLow = String(isFinite(dnC) ? dnC : '');
       patch.openTime = ts2local(w.openTs);
       patch.closeTime = ts2local(w.closeTs);
       /* 一致性自检：初盘/终盘盘口符号突变（比如 +1 → −1）提示一下 */
@@ -311,6 +338,11 @@
       }
       rep.filled.push('韦* 初盘 ' + fmtPlate(w.open) + '(' + w.openWater + ') → 终盘 ' + fmtPlate(w.close) +
         '(' + w.closeWater + ')，初盘 ' + patch.openTime + ' / 终盘 ' + patch.closeTime + '（共 ' + w.count + ' 次变化）');
+      if (isFinite(upO) && isFinite(dnO)) {
+        rep.filled.push('水位分上/下盘：上盘＝' + (upperIsHome ? '主队' : '客队') +
+          '（初 ' + upO + ' / 终 ' + upC + '）；下盘 初 ' + dnO + ' / 终 ' + dnC +
+          '；两边和 ' + (Math.round((upO + dnO) * 100) / 100) + (isFlat ? '（平手盘按低水侧定上盘）' : ''));
+      }
     }, function (e) {
       rep.failed.push('韦* 盘口：' + e.message + '（这项请手动填，我不猜）');
     }).then(function () {

@@ -56,7 +56,7 @@
     const upWin = x.r.actual === '赢盘';
     const win = (dir === 'up') ? upWin : !upWin;
     const water = waterOf(x, dir);
-    return { dir: dir, win: win, water: water, profit: win ? (water - 1) : -1 };
+    return { dir: dir, win: win, water: water, profit: win ? water : -1 };
   }
   /** 汇总一组：场次 / 已开奖 / 盈利场次 / 盈利概率 / ROI / Wilson 下界 */
   function rollup(list, mode) {
@@ -145,7 +145,7 @@
       const upWin = r.actual === '赢盘';
       const win = rc.dir === 'up' ? upWin : !upWin;
       const water = waterOf(x, rc.dir);
-      return { dir: rc.dir, win: win, water: water, profit: win ? (water - 1) : -1 };
+      return { dir: rc.dir, win: win, water: water, profit: win ? water : -1 };
     })();
 
     host.appendChild(intentHead(x, r, d, sd, rc, conf, s));
@@ -220,7 +220,7 @@
     if (s) {
       c.appendChild(U.note('本场已开奖：' + U.esc(x.rec.inp.scoreText || '') + ' → 上盘<b>' + r.actual + '</b>；' +
         '按上面这个推荐方向（' + U.esc(rc.line) + '）算，本场 <b style="color:' + (s.win ? 'var(--ok)' : 'var(--bad)') + '">' +
-        (s.win ? '盈利 +' + U.pct(s.water - 1) : '亏损 −100%') + '</b>。', s.win ? 'ok' : 'bad'));
+        (s.win ? '盈利 +' + U.pct(s.water) : '亏损 −100%') + '</b>。', s.win ? 'ok' : 'bad'));
     } else if (!r.actual) {
       c.appendChild(U.note('本场还没录比分，下面所有「实际结果」相关列都会留空。赛后去「批量计算 → ③ 赛果录入」补上即可。', ''));
     }

@@ -602,6 +602,17 @@
       U.toast('已填入示例，可直接改', 'ok');
       window.App.refresh();
     }, 'ghost'));
+    /* ★ v15.20 投注热门：手动标记，不参与算盘，只用于统计/归类/2串1 降权 */
+    const hotOn = !!(inp.hot && String(inp.hot) !== '');
+    const hotBtn = U.btn((hotOn ? '🔥 已标热门（点一下取消）' : '🔥 投注热门'),
+      function () {
+        state.form.hot = (state.form.hot && String(state.form.hot) !== '') ? '' : '1';
+        window.App.refresh();
+        U.toast(state.form.hot ? '已标记为「投注热门」（不参与算盘，只用于统计和 2串1 降权）'
+          : '已取消「投注热门」', 'ok', 3800);
+      }, hotOn ? 'pri sm' : 'sm ghost');
+    if (hotOn) hotBtn.style.borderColor = 'var(--warn)';
+    t1.appendChild(hotBtn);
     if (state.editSeq === null) {
       t1.appendChild(U.btn('写入记录库（新增）', function () { saveForm(); }, 'pri'));
     } else {
@@ -1035,7 +1046,8 @@
    *   所以这里自动 −1；另外「客队让球」时上盘是右侧，需要点右侧。
    * 只做辅助，不改引擎：点完写进 openWater / closeWater（参与计算）。
    * ============================================================ */
-  function w1(v) { return Math.round((Number(v) - 1) * 100) / 100; }
+  /* ★ v15.19：V站 的水位已经在 vz-api 里减过 1（欧赔 → 净回报），这里只做取整，不要再减 */
+  function w1(v) { return Math.round(Number(v) * 100) / 100; }
   function w2(v) { return (v === null || v === undefined || !isFinite(v)) ? null : w1(v); }
 
   function vzWaterHelper() {
@@ -1046,7 +1058,7 @@
     });
     box.appendChild(U.el('div', {
       class: 'mini', style: { marginBottom: '6px', lineHeight: '1.7' },
-      html: '💧 <b>水位辅助（V站抓到的，已自动 −1）</b>：' +
+      html: '💧 <b>水位辅助（V站欧赔已自动 −1 成亚盘水位）</b>：' +
         '<b>哪边让球就点哪边</b> —— 会把那一侧的初盘/终盘水位填进上面两个水位框，并把「机构让球方」定成那一侧。'
     }));
 
@@ -1059,14 +1071,20 @@
         '　终 ' + (c === null ? '—' : c.toFixed(2)),
         function () {
           const f = state.form;
+          if (o === null && c === null) return U.toast('这一侧没有水位数据', 'warn');
+          /* 点哪侧 = 那侧是上盘：上盘水写 openWater/closeWater，另一侧写下盘水位 */
+          const otherO = w2(side === '主队' ? w.oR : w.oL);
+          const otherC = w2(side === '主队' ? w.cR : w.cL);
           if (o !== null) f.openWater = o;
           if (c !== null) f.closeWater = c;
-          if (o === null && c === null) return U.toast('这一侧没有水位数据', 'warn');
+          f.openWaterLow = (otherO === null ? '' : otherO);
+          f.closeWaterLow = (otherC === null ? '' : otherC);
           f.upSideManual = side;
           state.vzWaterSide = side;
           window.App.refresh();
-          U.toast(pos + '＝上盘：初盘 ' + (o === null ? '—' : o) + ' / 终盘 ' + (c === null ? '—' : c) +
-            ' 已填入（让球方＝' + side + '）', 'ok', 4000);
+          U.toast(pos + '＝上盘：上盘 初 ' + (o === null ? '—' : o) + ' / 终 ' + (c === null ? '—' : c) +
+            '；下盘 初 ' + (otherO === null ? '—' : otherO) + ' / 终 ' + (otherC === null ? '—' : otherC) +
+            '（两侧都已存入记录）', 'ok', 4500);
         },
         on ? 'pri sm' : 'sm');
       row.appendChild(b);
@@ -1077,9 +1095,17 @@
       ? '（空）' : state.form.openWater;
     const cur2 = (state.form.closeWater === '' || state.form.closeWater === undefined)
       ? '（空）' : state.form.closeWater;
+    const lowO = state.form.openWaterLow, lowC = state.form.closeWaterLow;
+    const both = (function () {
+      const a = Number(state.form.openWater), b = Number(lowO);
+      if (!isFinite(a) || !isFinite(b) || lowO === '') return '';
+      return '（两边和 ' + (Math.round((a + b) * 100) / 100) + '）';
+    })();
     box.appendChild(U.el('div', {
       class: 'mini', style: { marginTop: '6px', color: 'var(--txt-3)' },
-      text: '当前水位：初盘 ' + cur + ' / 终盘 ' + cur2 +
+      text: '当前：上盘 初 ' + cur + ' / 终 ' + cur2 +
+        '　下盘 初 ' + (lowO === '' || lowO === undefined ? '—' : lowO) +
+        ' / 终 ' + (lowC === '' || lowC === undefined ? '—' : lowC) + ' ' + both +
         '　（V站原始赔率：左 初' + w.oL + ' 终' + (w.cL === null ? '—' : w.cL) +
         '；右 初' + w.oR + ' 终' + (w.cR === null ? '—' : w.cR) + '）'
     }));
@@ -1384,10 +1410,8 @@
       { k: 'water', n: '盘口变动 / 水位', w: '140px' },
       { k: 'tag', n: '深开/浅开', w: '66px' },
       { k: 'scene', n: '八大场景匹配', w: '196px' },
-      { k: 'arb', n: '冲突仲裁结论', w: '168px' },
-      { k: 'score', n: '四维评分 偏差/联动/仲裁/时间', w: '200px' },
-      { k: 'total', n: '综合评分', w: '64px', num: 1 },
-      { k: 'str', n: '信号强度', w: '62px' },
+      { k: 'dir', n: '推荐方向', w: '150px' },
+      { k: 'hot', n: '投注热门', w: '66px' },
       { k: 'sc', n: '最终比分', w: '70px' },
       { k: 'act', n: '上盘是否赢盘', w: '92px' },
       { k: 'stat', n: '同场景统计 场次/已开奖/投注盈利(概率)', w: '230px' },
@@ -1410,10 +1434,12 @@
       water: nvTxt + ' / ' + r.water,
       tag: r.Q,
       scene: r.scene,
-      arb: r.arb,
-      score: U.fmt(r.devScore, 2) + ' / ' + U.fmt(r.linkScore, 2) + ' / ' + U.fmt(r.arbScore, 2) + ' / ' + U.fmt(r.timeScore, 2),
-      total: U.fmt(r.total, 2),
-      str: r.strength,
+      dir: (function () {
+        const sd = C.sideOf(r, C.store.LIB);
+        return sd.dir === 'none' ? '不参与' : (sd.team + '（' + sd.side + '）');
+      })(),
+      /* ★ 记录库这张表必须保持「纯文字」（可整表复制），所以热门只写文字，点击切换放在单场录入页 */
+      hot: (inp.hot && String(inp.hot) !== '') ? '热门' : '',
       sc: inp.scoreText || '',
       act: r.actual || '待录',
       stat: st ? (st['场次'] + ' 场 / 开 ' + st['已开奖'] + ' / 盈利 ' + st['投注盈利场次'] +
