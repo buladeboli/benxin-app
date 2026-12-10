@@ -432,6 +432,15 @@ body.gate #app,body.gate #toast{display:none!important}
 .hot-tag{display:inline-block;font-size:10.5px;line-height:1;padding:2px 5px;border-radius:5px;
   background:rgba(210,153,34,.16);color:var(--warn);border:1px solid rgba(210,153,34,.35);margin-right:2px}
 
+
+/* ============ 数据总览：手机端记录卡 ============ */
+.rec-list{display:flex;flex-direction:column;gap:8px;max-height:none}
+.rec-item{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--panel-2)}
+.rec-item.hot{border-color:rgba(210,153,34,.45);background:linear-gradient(90deg,rgba(210,153,34,.09),transparent 65%)}
+.rec-item .r1{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden}
+.rec-item .r2{font-size:13.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-item .r3{font-size:11.5px;color:var(--txt-3);margin-top:2px;line-height:1.55}
+
 </style>
 </head>
 <body class="gate">
@@ -453,7 +462,7 @@ body.gate #app,body.gate #toast{display:none!important}
     </div>
   </div>
 </div>
-<script src="js/gate.js?v=20261120a"></script>
+<script src="js/gate.js?v=20261124a"></script>
 
 <div id="app">
   <!-- 手机端顶部栏（桌面端隐藏）：汉堡按钮打开左侧导航抽屉 -->
@@ -479,31 +488,31 @@ body.gate #app,body.gate #toast{display:none!important}
 <div id="toast"></div>
 <button id="toTop" type="button" title="回到顶部" aria-label="回到顶部">↑</button>
 <!-- ===== 内核（顺序不能改：core 必须最先） ===== -->
-<script src="js/core.js?v=20261120a"></script>
-<script src="js/ui.js?v=20261120a"></script>
-<script src="js/xlsread.js?v=20261120a"></script>
-<script src="js/seed.js?v=20261120a"></script>
-<script src="js/seed-players.js?v=20261120a"></script>
-<script src="js/app.js?v=20261120a"></script>
+<script src="js/core.js?v=20261124a"></script>
+<script src="js/ui.js?v=20261124a"></script>
+<script src="js/xlsread.js?v=20261124a"></script>
+<script src="js/seed.js?v=20261124a"></script>
+<script src="js/seed-players.js?v=20261124a"></script>
+<script src="js/app.js?v=20261124a"></script>
 <!-- ===== 工具库（无页面，但必须在用到它的模块之前） ===== -->
-<script src="js/file-store.js?v=20261120a"></script>
-<script src="js/vz-api.js?v=20261120a"></script>
-<script src="js/mod-players.js?v=20261120a"></script>
-<script src="js/mod-io.js?v=20261120a"></script>
+<script src="js/file-store.js?v=20261124a"></script>
+<script src="js/vz-api.js?v=20261124a"></script>
+<script src="js/mod-players.js?v=20261124a"></script>
+<script src="js/mod-io.js?v=20261124a"></script>
 <!-- ===== 页面模块（注册顺序 = 左侧导航顺序） ===== -->
-<script src="js/mod-dash.js?v=20261120a"></script>
-<script src="js/mod-entry.js?v=20261120a"></script>
-<script src="js/mod-batch.js?v=20261120a"></script>
-<script src="js/mod-stats.js?v=20261120a"></script>
-<script src="js/mod-bet.js?v=20261120a"></script>
-<script src="js/mod-params.js?v=20261120a"></script>
-<script src="js/mod-export.js?v=20261120a"></script>
-<script src="js/mod-ai.js?v=20261120a"></script>
+<script src="js/mod-dash.js?v=20261124a"></script>
+<script src="js/mod-entry.js?v=20261124a"></script>
+<script src="js/mod-batch.js?v=20261124a"></script>
+<script src="js/mod-stats.js?v=20261124a"></script>
+<script src="js/mod-bet.js?v=20261124a"></script>
+<script src="js/mod-params.js?v=20261124a"></script>
+<script src="js/mod-export.js?v=20261124a"></script>
+<script src="js/mod-ai.js?v=20261124a"></script>
 <!-- ===== 竞彩选票（依赖 js/jc-calc.js 纯计算库；数据靠本机后端 竞彩计算器\server.py） ===== -->
-<script src="js/jc-calc.js?v=20261120a"></script>
-<script src="js/mod-jc.js?v=20261120a"></script>
-<script src="js/mod-help.js?v=20261120a"></script>
+<script src="js/jc-calc.js?v=20261124a"></script>
+<script src="js/mod-jc.js?v=20261124a"></script>
+<script src="js/mod-help.js?v=20261124a"></script>
 <!-- PWA：注册 Service Worker / 主屏幕安装提示 -->
-<script src="js/pwa.js?v=20261120a"></script>
+<script src="js/pwa.js?v=20261124a"></script>
 </body>
 </html>

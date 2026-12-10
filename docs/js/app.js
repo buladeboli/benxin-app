@@ -12,7 +12,7 @@
    *   生成录入 entry / 批量计算 batch / 投注建议 bet / 导出 export
    * 想加回来：往这个数组里加页面 id 即可（如 'help'、'jc'）。
    * ============================================================ */
-  const MOBILE_PAGES = ['entry', 'batch', 'bet', 'export'];
+  const MOBILE_PAGES = ['dash', 'entry', 'batch', 'bet', 'export'];   // ★ v15.24：手机端「数据总览」放第一位   // ★ v15.23：手机端也放「数据总览」（可筛选的记录列表）
 
   function isMobile() {
     return !!(window.matchMedia && window.matchMedia('(max-width: 767px)').matches);
@@ -36,6 +36,11 @@
     pages: function () {
       if (!isMobile() || !App.mobilePages || !App.mobilePages.length) return PAGES;
       const list = PAGES.filter(function (p) { return App.mobilePages.indexOf(p.id) >= 0; });
+      /* ★ v15.23：按 mobilePages 里写的顺序排，让「生成录入」仍是手机打开后的第一页 */
+      if (list.length) {
+        const order = App.mobilePages;
+        list.sort(function (a, b) { return order.indexOf(a.id) - order.indexOf(b.id); });
+      }
       return list.length ? list : PAGES;
     },
     /** 供模块共享的小工具 */
