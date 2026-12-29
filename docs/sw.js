@@ -1,4 +1,4 @@
-/* =========================================================================
+﻿/* =========================================================================
  * sw.js —— Service Worker（让网页能离线打开、能装到手机主屏幕）
  *
  * 策略：
@@ -8,14 +8,14 @@
  *
  * 改了任何 js/css/html 之后，把下面的 VERSION 改一下，用户下次打开就会更新缓存。
  * ========================================================================= */
-const VERSION = 'benxin-v15.24.0';
+const VERSION = 'benxin-v15.26.0';
 const CACHE = VERSION;
 
 /** 首次安装就预缓存的资源（相对路径，跟着部署目录走） */
 const ASSETS = [
   './',
   './index.html',
-  './manifest.webmanifest',
+  './manifest.json',
   './icon-192.png',
   './icon-512.png',
   './icon-maskable.png',
@@ -36,6 +36,8 @@ const ASSETS = [
   './js/mod-batch.js',
   './js/mod-stats.js',
   './js/mod-bet.js',
+  './js/mod-cross.js',
+  './js/mod-auto.js',
   './js/mod-params.js',
   './js/mod-export.js',
   './js/mod-ai.js',

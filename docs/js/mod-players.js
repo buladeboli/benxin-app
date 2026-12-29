@@ -1672,6 +1672,79 @@
     });
   }
 
+  /* ============================================================
+   * 给「批量自动抓取」用的纯函数（不碰伤停页面的界面状态）
+   *   - fetchTitanRaw：本地后端 / GitHub 快照两条路都走
+   *   - computeInjuryFromTitan：用球员库把球探伤停号码算成本心盘的
+   *     伤病 / 阵容深度 / 停赛 三个标签
+   * ============================================================ */
+  function fetchTitanRaw(matchArg) {
+    const mid = (String(matchArg || '').match(/analysis\/[a-z]*\/?(\d{4,9})/i) || [])[1] ||
+      (String(matchArg || '').match(/^(\d{4,9})$/) || [])[1] ||
+      (String(matchArg || '').match(/(\d{4,9})/) || [])[1] || '';
+    if (!mid) return Promise.reject(new Error('没看出球探比赛 ID'));
+    if (isPages()) {
+      return ghSnapshot(mid, function () { }).then(function (d) {
+        if (!d || !d.home || !d.away) throw new Error('球探快照里没有主客队伤停数据');
+        return { ok: true, matchId: mid, home: d.home, away: d.away, text: d.text || '', cached: true, source: 'github-snapshot' };
+      });
+    }
+    return titanFetch('/api/titan/injury?match=' + encodeURIComponent(matchArg)).then(function (d) {
+      if (!d || !d.ok) throw new Error((d && d.error) || '球探接口失败');
+      return d;
+    });
+  }
+
+  function normName(s) { return String(s || '').replace(/\s+/g, ''); }
+  function sameTeamName(a, b) {
+    const x = normName(a), y = normName(b);
+    return !!x && !!y && (x === y || x.indexOf(y) >= 0 || y.indexOf(x) >= 0);
+  }
+  function findTeamInLib(lg, name) {
+    const list = teamsOf(lg) || [];
+    const x = normName(name);
+    let hit = list.filter(function (t) { return normName(t) === x; });
+    if (!hit.length) hit = list.filter(function (t) {
+      return normName(t).indexOf(x) >= 0 || x.indexOf(normName(t)) >= 0;
+    });
+    return hit.length === 1 ? hit[0] : '';
+  }
+  function computeInjuryFromTitan(data, league, home, away) {
+    if (!data || !data.home || !data.away) return { ok: false, error: '球探数据缺主/客队' };
+    let th = data.home, ta = data.away;
+    const direct = sameTeamName(th.name, home) && sameTeamName(ta.name, away);
+    const swapped = sameTeamName(th.name, away) && sameTeamName(ta.name, home);
+    if (swapped && !direct) { const tmp = th; th = ta; ta = tmp; }
+    else if (!direct && !swapped) {
+      return { ok: false, error: '球探队名与记录对不上（' + (th.name || '?') + ' / ' + (ta.name || '?') + '）' };
+    }
+    const hTeam = findTeamInLib(league, home), aTeam = findTeamInLib(league, away);
+    if (!hTeam || !aTeam) {
+      return { ok: false, error: '球员库里找不到：' + [hTeam ? '' : home, aTeam ? '' : away].filter(Boolean).join('、') };
+    }
+    const rH = roster(league, hTeam), rA = roster(league, aTeam);
+    if (!rH.length || !rA.length) return { ok: false, error: '球员库里这两队的名单是空的' };
+    const mkCtx = function (side) {
+      const out = (side.out || []).map(function (o) { return String(o.num) + (o.suspend ? '(停)' : ''); });
+      return {
+        injured: C.parseNumList(out.join(' ')),
+        suspended: [],
+        starters: C.parseNumList((side.starters || []).join(' ')),
+        subs: C.parseNumList((side.subs || []).join(' ')),
+        newSign: C.parseNumList('')
+      };
+    };
+    const res = C.computeMatch(rH, rA, {
+      home: mkCtx(th), away: mkCtx(ta)
+    }, C.store.P, C.store.LIB);
+    return {
+      ok: true,
+      home: { injury: res.home.injuryLabel, depth: res.home.depthLabel, suspend: res.home.suspendLabel },
+      away: { injury: res.away.injuryLabel, depth: res.away.depthLabel, suspend: res.away.suspendLabel },
+      notes: res.notes || []
+    };
+  }
+
   function tabInj(host) {
     const P = pl();
     const inj = S.inj;
@@ -2443,6 +2516,8 @@
     saveInj: saveInj,
     calc: calc,
     reportText: reportText,
+    fetchTitanRaw: fetchTitanRaw,
+    computeInjuryFromTitan: computeInjuryFromTitan,
   };
   window.Players = API;
   loadInj();

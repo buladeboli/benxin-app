@@ -26,6 +26,8 @@
   var CONCURRENCY = 8;       // 翻历史时并发数（实测 8 路不会被拦）
   var MAX_DAYS = 110;        // 往前最多翻多少天（宁可翻远点也要凑齐 6 场，实测 70 天会漏）
   var LS_CACHE = 'benxin.vz.cache.v2';
+  var BLOCK_MS = 30 * 60 * 1000;   // 遇到 403 自动停手 30 分钟
+  var _blockedAt = 0;               // 最近一次 403 的时间
 
   var _day = {};             // date → 归一化比赛数组（内存）
   var _persist = loadCache();
@@ -56,10 +58,29 @@
     return wait > 0 ? sleep(wait) : Promise.resolve();
   }
 
+  function blockErr() {
+    var left = Math.ceil((BLOCK_MS - (Date.now() - _blockedAt)) / 60000);
+    return new Error('V站 403 限流，已自动停手' + (left > 0 ? '（还要等约 ' + left + ' 分钟）' : ''));
+  }
+  function checkBlock() {
+    if (_blockedAt && Date.now() - _blockedAt < BLOCK_MS) throw blockErr();
+  }
+  function noteStatus(r) {
+    if (r && r.status === 403) { _blockedAt = Date.now(); throw blockErr(); }
+  }
+  /** 自动抓取时打开：所有请求串行、1.5 秒一个；失败就停 */
+  function setSlow(on) {
+    GAP = on ? 1500 : 120;
+    CONCURRENCY = on ? 1 : 8;
+    SLOW_GAP = on ? 1500 : 900;
+  }
+
   function once(path) {
+    try { checkBlock(); } catch (e) { return Promise.reject(e); }
     return throttle().then(function () {
       return fetch(API + path, { headers: { Accept: 'application/json' }, cache: 'no-store' });
     }).then(function (r) {
+      noteStatus(r);
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     }).then(function (j) {
@@ -68,10 +89,49 @@
     });
   }
 
+  /* ------------------------------------------------------------
+   * 慢速队列（只给「逐场欧赔/亚盘明细」用）
+   *   之前并发 8 路抓明细，约 300 多场后 V站整个接口 403。
+   *   亚盘交叉只需要比赛临场前 1 次快照，不值得冒险：
+   *   这里强制串行、每个请求间隔 900ms，失败也只影响这一项。
+   * ------------------------------------------------------------ */
+  var SLOW_GAP = 900;
+  var _slowQ = [], _slowBusy = false;
+  function slowOnce(path) {
+    return new Promise(function (resolve, reject) {
+      _slowQ.push({ path: path, resolve: resolve, reject: reject });
+      pumpSlow();
+    });
+  }
+  function pumpSlow() {
+    if (_slowBusy || !_slowQ.length) return;
+    _slowBusy = true;
+    var job = _slowQ.shift();
+    var p;
+    try { checkBlock(); p = fetch(API + job.path, { headers: { Accept: 'application/json' }, cache: 'no-store' }); }
+    catch (e) { p = Promise.reject(e); }
+    p
+      .then(function (r) {
+        noteStatus(r);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (j) {
+        if (!j || j.code !== 0) throw new Error((j && j.msg) || '接口异常');
+        job.resolve(j.data);
+      })
+      .catch(function (e) { job.reject(e); })
+      .then(function () {
+        setTimeout(function () { _slowBusy = false; pumpSlow(); }, SLOW_GAP);
+      });
+  }
+
   /** 不过全局限速的原始请求（给批量用，靠 batch 里的错峰控制节奏） */
   function raw(path) {
+    try { checkBlock(); } catch (e) { return Promise.reject(e); }
     return fetch(API + path, { headers: { Accept: 'application/json' }, cache: 'no-store' })
       .then(function (r) {
+        noteStatus(r);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.json();
       }).then(function (j) {
@@ -706,6 +766,69 @@
     return s + (map[a] || (a + '球'));
   }
 
+  /* ------------------------------------------------------------
+   * 亚盘交叉快照：亚盘 4 家 + 欧赔 4 家（每场 8 个明细请求）
+   *   - 亚盘 type=1：f[6]=盘口，f[7]=主队小数赔率，f[9]=客队小数赔率，f[10]=时间
+   *   - 欧赔 type=2：f[7]=主胜，f[8]=平，f[9]=客胜，f[10]=时间，f[11]=返还率
+   *   每家只取「当前最新一条」。实盘请在 20:30–21:30 点，才叫 T* 快照。
+   * ------------------------------------------------------------ */
+  function parseAhDetail(d) {
+    var rows = String((d && d.detail_list) || '').split('!!').filter(Boolean).map(function (line) {
+      var f = String(line).split('^');
+      return { plate: Number(f[6]), home: Number(f[7]), away: Number(f[9]), ts: Number(f[10]) };
+    }).filter(function (r) { return r.ts > 0 && isFinite(r.plate) && r.home > 1 && r.away > 1; });
+    rows.sort(function (a, b) { return b.ts - a.ts; });
+    return rows[0] || null;
+  }
+  function parseEuDetail(d) {
+    var rows = String((d && d.detail_list) || '').split('!!').filter(Boolean).map(function (line) {
+      var f = String(line).split('^');
+      return { h: Number(f[7]), d: Number(f[8]), a: Number(f[9]), ts: Number(f[10]) };
+    }).filter(function (r) { return r.ts > 0 && r.h > 1 && r.d > 1 && r.a > 1; });
+    rows.sort(function (a, b) { return b.ts - a.ts; });
+    return rows[0] || null;
+  }
+  function oddsSnapshot(matchId) {
+    var defs = [
+      { k: 'ah6', book: 6, type: 1, name: '韦*' },
+      { k: 'ah5', book: 5, type: 1, name: 'book5' },
+      { k: 'ah31', book: 31, type: 1, name: 'book31' },
+      { k: 'ah92', book: 92, type: 1, name: 'book92' },
+      { k: 'eu5', book: 5, type: 2, name: 'book5' },
+      { k: 'eu7', book: 7, type: 2, name: 'book7' },
+      { k: 'eu31', book: 31, type: 2, name: 'book31' },
+      { k: 'eu92', book: 92, type: 2, name: 'book92' }
+    ];
+    var baseP = slowOnce('/new-match/new-detail/base-info?match_id=' + matchId)
+      .catch(function () { return null; });
+    var jobs = defs.map(function (o) {
+      var path = '/new-match/detail/odds/detail/list?match_id=' + matchId +
+        '&book_id=' + o.book + '&type_id=' + o.type;
+      return slowOnce(path).then(function (d) {
+        var row = o.type === 1 ? parseAhDetail(d) : parseEuDetail(d);
+        if (!row) return { ok: false, k: o.k, book: o.book, name: o.name, error: '没有变化记录' };
+        var out = { ok: true, k: o.k, book: o.book, name: o.name, ts: row.ts };
+        if (o.type === 1) { out.line = row.plate; out.home = row.home; out.away = row.away; }
+        else { out.h = row.h; out.d = row.d; out.a = row.a; }
+        return out;
+      }).catch(function (e) {
+        return { ok: false, k: o.k, book: o.book, name: o.name, error: e.message };
+      });
+    });
+    return Promise.all(baseP ? [baseP].concat(jobs) : jobs).then(function (arr) {
+      var base = baseP ? arr[0] : null;
+      var items = baseP ? arr.slice(1) : arr;
+      var map = {};
+      items.forEach(function (x) { map[x.k] = x; });
+      return {
+        matchId: String(matchId), ts: Date.now(), base: base,
+        kickoff: (base && isFinite(Number(base.match_time))) ? Number(base.match_time) : null,
+        ah6: map.ah6, ah5: map.ah5, ah31: map.ah31, ah92: map.ah92,
+        eu5: map.eu5, eu7: map.eu7, eu31: map.eu31, eu92: map.eu92
+      };
+    });
+  }
+
   /** 近6场写入：第 6 场 = 最近一场（与表单一致）；hO = 对手排名 */
   function fillRecent(patch, pre, list, rep, who) {
     if (!list || !list.length) { rep.failed.push(who + '近6场：一场都没找到'); return; }
@@ -725,6 +848,10 @@
     parseId: parseId,
     buildPatch: buildPatch,
     weiHistory: weiHistory,
+    oddsSnapshot: oddsSnapshot,
+    setSlow: setSlow,
+    isBlocked: function () { return !!(_blockedAt && Date.now() - _blockedAt < BLOCK_MS); },
+    resetBlock: function () { _blockedAt = 0; },
     baseInfo: baseInfo,
     dayMatches: dayMatches,
     recentForTeams: recentForTeams,

@@ -1122,6 +1122,7 @@
     if (!id) return U.toast('没认出比赛 ID（链接里应有 8 位数字，例如 …-13892692）', 'bad');
     vzBusy = true;
     state.vzInput = String(input || '');
+    state.form.vzMid = id;              // ★ 记住 V站 比赛 ID，亚盘交叉模块直接复用
     state.vzReport = null;
     const st = document.getElementById('vzStatus');
     const setSt = function (s) { if (st) st.textContent = s; };
